@@ -4,6 +4,19 @@ _Last updated: 2026-07-13._ Taking both apps live on the real (historical) Supab
 them. Full plan: `C:\Users\victus\.claude\plans\reactive-swinging-trinket.md`. Runbooks:
 `../Planning/supabase/PROD_ROLLOUT.md`, `catalog-review-app/DEPLOY.md`, `capture-app/BUILD.md`.
 
+## 2026-12-07 — AWS prod-readiness round (Terraform, security, CI/CD, legal, stores)
+Full brainstorm + plan: `docs/PROD_READINESS_PLAN.md`. Shipped in 4 commits on `main` (local):
+**infra/** (Lightsail + Route 53 + S3 nightly backups + alarms + $15 budget, `terraform validate`
+clean, **NOT applied** — account/size/domain/apply are owner decisions, see `infra/README.md`),
+**security** (login throttle + idle timeout + `CONSOLE_ALLOW_BOOTSTRAP` gate + Caddy headers +
+`/privacidad` + log rotation), **CI/CD** (`.github/workflows/ci.yml` + gated `deploy.yml`; `db`
+pytest marker; suite collects clean — 21 pass / 8 db-skip; `test_users_formato.py` un-staled),
+**legal** (`docs/legal/` — aviso de privacidad under the **2025 LFPDPPP**, retention, terms;
+placeholders for domicilio/correo/fechas). Capture-app: `STORE_READINESS.md` committed there —
+sideload+EAS-Update recommended; ⚠️ audit found `expo-location`/location permissions declared but
+**no GPS capture code exists** (the Phase-3 "GPS/map" smoke item is aspirational — reconcile).
+Ops doc: `docs/RUNBOOK.md`.
+
 ## Status at a glance
 | Phase | State |
 |---|---|
