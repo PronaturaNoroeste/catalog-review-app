@@ -2,20 +2,13 @@
 apply_mapping(auto) -> commit_batch, assert a faena + its mediciones are created (with the
 MONITOREO_LEGACY formato auto-created), and a re-run skips the faena as a duplicate.
 Guarded DEV DSN; cleans up everything it created."""
-import os, pathlib, sys, uuid
+import pathlib, sys, uuid
 BASE = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(BASE))
-DEV_REF = "pxxqumcvkoltbjubyvod"
-for envf in (BASE.parent/"supabase-backend"/".env", BASE.parent/"Planning"/"supabase"/".env"):
-    if envf.exists():
-        for line in envf.read_text(encoding="utf-8").splitlines():
-            if line.strip().startswith("DATABASE_URL="):
-                os.environ["DATABASE_URL"] = line.split("=", 1)[1].strip().strip("'").strip('"')
 import pytest                                           # noqa: E402
-pytestmark = pytest.mark.db          # requiere el DSN de DEV (ver pytest.ini)
-if not os.environ.get("DATABASE_URL"):
-    pytest.skip("sin DSN de DEV — prueba de BD omitida", allow_module_level=True)
-assert DEV_REF in os.environ["DATABASE_URL"], "solo DEV"
+pytestmark = pytest.mark.db   # DSN de DEV o BD efímera local (ver pytest.ini)
+from _db_guard import require_db                        # noqa: E402
+require_db()
 import streamlit as st                                  # noqa: E402
 st.session_state = {"auth_nombre": "ZZ Monitoreo E2E"}
 from form_builder import _q, _exec                      # noqa: E402
@@ -82,3 +75,8 @@ try:
     print("TODOS LOS CHECKS PASAN")
 finally:
     cleanup()
+
+
+def test_db_module_ran():
+    """Marcador para pytest: la prueba real es el cuerpo del módulo, que ya corrió
+    (con asserts) al importar; este test solo hace visible el PASSED en el reporte."""

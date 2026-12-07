@@ -8,3 +8,5 @@ decisions/
 # scratch / planning (not part of the app)
 plan.md
 .superpowers/
+# local integration-test venv (scripts/integration_db.sh)
+.venv-integration/

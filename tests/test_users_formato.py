@@ -8,7 +8,6 @@ are left behind by design. Run from the repo root:
 
     PYTHONIOENCODING=utf-8 python tests/test_users_formato.py
 """
-import os
 import pathlib
 import sys
 import uuid
@@ -16,24 +15,10 @@ import uuid
 BASE = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(BASE))
 
-DEV_REF = "pxxqumcvkoltbjubyvod"
-CANDS = [BASE.parent / "supabase-backend" / ".env",
-         BASE.parent / "Planning" / "supabase" / ".env"]
-dsn = None
-for envf in CANDS:
-    if envf.exists():
-        for line in envf.read_text(encoding="utf-8").splitlines():
-            if line.strip().startswith("DATABASE_URL="):
-                dsn = line.strip().split("=", 1)[1].strip().strip("'").strip('"')
-                break
-    if dsn:
-        break
 import pytest                             # noqa: E402
-pytestmark = pytest.mark.db               # requiere el DSN de DEV (ver pytest.ini)
-if not dsn:
-    pytest.skip("sin DSN de DEV — prueba de BD omitida", allow_module_level=True)
-assert DEV_REF in dsn, "el DSN no es el proyecto DEV — me niego a correr contra otra base"
-os.environ["DATABASE_URL"] = dsn          # form_builder._dsn() prefers the environment
+pytestmark = pytest.mark.db               # DSN de DEV o BD efímera local (ver pytest.ini)
+from _db_guard import require_db          # noqa: E402
+require_db()
 
 from form_builder import _q, _exec         # noqa: E402
 import users_admin as ua                   # noqa: E402
@@ -84,3 +69,8 @@ try:
     print("TODOS LOS CHECKS PASAN")
 finally:
     cleanup()
+
+
+def test_db_module_ran():
+    """Marcador para pytest: la prueba real es el cuerpo del módulo, que ya corrió
+    (con asserts) al importar; este test solo hace visible el PASSED en el reporte."""

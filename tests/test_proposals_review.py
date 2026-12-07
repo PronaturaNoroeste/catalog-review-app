@@ -11,7 +11,6 @@ Refuses to run against anything that isn't the dev project. Cleans up after itse
 Run from the repo root:  python tests/test_proposals_review.py
 """
 import json
-import os
 import pathlib
 import sys
 import uuid
@@ -19,26 +18,10 @@ import uuid
 BASE = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(BASE))
 
-DEV_REF = "pxxqumcvkoltbjubyvod"
-# the migrations repo is checked out as supabase-backend/ (WSL) or Planning/supabase/ (Windows)
-CANDIDATES = [BASE.parent / "supabase-backend" / ".env",
-              BASE.parent / "Planning" / "supabase" / ".env"]
-dsn = None
-for envf in CANDIDATES:
-    if not envf.exists():
-        continue
-    for line in envf.read_text(encoding="utf-8").splitlines():
-        if line.strip().startswith("DATABASE_URL="):
-            dsn = line.strip().split("=", 1)[1].strip().strip("'").strip('"')
-            break
-    if dsn:
-        break
 import pytest                             # noqa: E402
-pytestmark = pytest.mark.db               # requiere el DSN de DEV (ver pytest.ini)
-if not dsn:
-    pytest.skip("sin DSN de DEV — prueba de BD omitida", allow_module_level=True)
-assert DEV_REF in dsn, "el DSN no es el proyecto DEV — me niego a correr contra otra base"
-os.environ["DATABASE_URL"] = dsn
+pytestmark = pytest.mark.db               # DSN de DEV o BD efímera local (ver pytest.ini)
+from _db_guard import require_db          # noqa: E402
+require_db()
 
 from form_builder import _q, _exec           # noqa: E402
 import proposals_review as pr                # noqa: E402
@@ -98,8 +81,12 @@ def main():
     print("OK — proposal carries its list; approval puts the name back in it.")
 
 
-if __name__ == "__main__":
+def test_proposal_round_trip():
     try:
         main()
     finally:
         cleanup()
+
+
+if __name__ == "__main__":
+    test_proposal_round_trip()

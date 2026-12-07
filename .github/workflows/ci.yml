@@ -1,6 +1,7 @@
 # CI: lint (ruff, correctness-only ruleset — see ruff.toml), DB-free unit tests,
-# and a docker build check. DB tests (marker `db`) self-skip without the dev DSN,
-# which CI deliberately does not have.
+# a docker build check, and the integration suite (marker `db`) against a disposable
+# postgres:17 service seeded with tests/integration/*.sql — never against Supabase.
+# See docs/INTEGRATION_TESTS.md.
 name: CI
 
 on:
@@ -30,6 +31,30 @@ jobs:
           cache: pip
       - run: pip install -r requirements.txt -r requirements-dev.txt
       - run: pytest -m "not db" -v
+
+  integration:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready --health-interval 5s
+          --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt -r requirements-dev.txt
+      - name: Full suite against an ephemeral schema (unit + db)
+        env:
+          # The harness DROPS and recreates this server's `public` schema.
+          INTEGRATION_DSN: postgresql://postgres:postgres@localhost:5432/postgres
+        run: python scripts/_integration_db.py
 
   docker:
     runs-on: ubuntu-latest
