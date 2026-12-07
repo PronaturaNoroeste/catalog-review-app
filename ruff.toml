@@ -1,0 +1,15 @@
+# Lint gate for CI (2026-12-07). Deliberately non-stylistic: the codebase uses a
+# compact style (semicolons, one-line ifs) that pycodestyle rules would churn, so we
+# gate only on real-correctness rules (F = pyflakes, E9 = syntax errors).
+line-length = 110
+
+[lint]
+select = ["F", "E9"]
+
+[lint.per-file-ignores]
+# Pre-existing findings grandfathered so the gate starts green — fix and remove over time:
+"catalog_admin.py" = ["F821"]     # -> "pd.DataFrame" string annotation; pd never imported (harmless)
+"data_admin.py" = ["F821"]        # same pattern
+"catalog_resolver.py" = ["F401", "F841"]  # unused _exec import; unused `disp`
+"form_builder.py" = ["F841"]      # unused `udt`
+"lista_editor.py" = ["F841"]      # unused `n`

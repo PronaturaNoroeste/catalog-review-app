@@ -28,7 +28,10 @@ for envf in CANDS:
                 break
     if dsn:
         break
-assert dsn, f"pon el DSN de DEV en una de: {[str(c) for c in CANDS]}"
+import pytest                             # noqa: E402
+pytestmark = pytest.mark.db               # requiere el DSN de DEV (ver pytest.ini)
+if not dsn:
+    pytest.skip("sin DSN de DEV — prueba de BD omitida", allow_module_level=True)
 assert DEV_REF in dsn, "el DSN no es el proyecto DEV — me niego a correr contra otra base"
 os.environ["DATABASE_URL"] = dsn          # form_builder._dsn() prefers the environment
 
@@ -42,12 +45,18 @@ EMAIL = f"zztest_r4_{UID[:8]}@example.test"
 
 def cleanup():
     _exec("DELETE FROM usuario WHERE id=%s", (UID,))
+    _exec("DELETE FROM formulario WHERE formato_origen_id=%s", (FID,))
     _exec("DELETE FROM cat_formato_origen WHERE id=%s", (FID,))
 
 
 cleanup()
 _exec("INSERT INTO cat_formato_origen (id, codigo, nombre, activo) "
       "VALUES (%s,%s,%s,true)", (FID, f"ZZ_R4_{UID[:8]}", "Throwaway R4 formato"))
+# R-B: _formatos() lists only formatos with a PUBLISHED form — give ours one.
+_exec("""INSERT INTO formulario (nombre, formato_origen_id, version, estado,
+                                 definicion, constantes, created_by)
+         VALUES (%s,%s,0.1,'publicado','{}'::jsonb,'{}'::jsonb,'test')""",
+      ("ZZ Test R4 form", FID))
 try:
     # 1. create a TECNICO with a formato assignment → persists
     ua.create_usuario(UID, "ZZ Test R4", EMAIL, "TECNICO", None, None, formato_origen_id=FID)

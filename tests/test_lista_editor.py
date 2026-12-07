@@ -23,7 +23,10 @@ if envf.exists():
         if line.strip().startswith("DATABASE_URL="):
             dsn = line.strip().split("=", 1)[1].strip().strip("'").strip('"')
             break
-assert dsn, f"pon el DSN de DEV en {envf}"
+import pytest                             # noqa: E402
+pytestmark = pytest.mark.db               # requiere el DSN de DEV (ver pytest.ini)
+if not dsn:
+    pytest.skip("sin DSN de DEV — prueba de BD omitida", allow_module_level=True)
 assert DEV_REF in dsn, "el DSN no es el proyecto DEV — me niego a correr contra otra base"
 os.environ["DATABASE_URL"] = dsn      # form_builder._dsn() prefers the environment
 

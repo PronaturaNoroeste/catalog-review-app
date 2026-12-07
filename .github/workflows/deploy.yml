@@ -1,0 +1,55 @@
+# Deploy to the production Lightsail box over SSH.
+#
+# Required repository secrets:
+#   DEPLOY_HOST         public IP or hostname of the Lightsail instance
+#   DEPLOY_USER         SSH user (e.g. ubuntu)
+#   DEPLOY_SSH_KEY      private key (PEM) of a deploy-only keypair; the public half
+#                       goes in ~/.ssh/authorized_keys on the instance
+#   DEPLOY_KNOWN_HOSTS  (optional but recommended) output of `ssh-keyscan <host>`;
+#                       without it the first connection trusts-on-first-use
+#
+# ⚠️ Manual approval: this job runs in the GitHub environment `production`.
+# In the repo settings (Settings → Environments → production) add a
+# "Required reviewers" protection rule — then every deploy (including the
+# automatic one on push to main) waits for a human approval.
+#
+# We use plain ssh rather than a third-party SSH action on purpose: the deploy key
+# is the crown jewel of this workflow and marketplace actions add an unaudited
+# supply-chain hop around it.
+name: Deploy
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: Deploy over SSH
+        env:
+          HOST: ${{ secrets.DEPLOY_HOST }}
+          USER: ${{ secrets.DEPLOY_USER }}
+          KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          printf '%s\n' "$KEY" > ~/.ssh/id_deploy
+          chmod 600 ~/.ssh/id_deploy
+          OPTS="-o ConnectTimeout=15"
+          if [ -n "$KNOWN_HOSTS" ]; then
+            printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          else
+            OPTS="$OPTS -o StrictHostKeyChecking=accept-new"
+          fi
+          # deploy.sh (in the repo, installed by the Terraform cloud-init) does:
+          # git pull + docker compose up -d --build + health wait.
+          ssh -i ~/.ssh/id_deploy $OPTS "$USER@$HOST" \
+            '/opt/console/app/scripts/deploy.sh'
