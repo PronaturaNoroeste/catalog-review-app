@@ -30,3 +30,19 @@ def cfg(key: str, default=None):
 SUPABASE_URL = cfg("SUPABASE_URL")
 SUPABASE_ANON_KEY = cfg("SUPABASE_ANON_KEY")
 SUPABASE_SERVICE_ROLE_KEY = cfg("SUPABASE_SERVICE_ROLE_KEY")
+
+
+def _int_cfg(key: str, default: int) -> int:
+    try:
+        return int(cfg(key, default))
+    except (TypeError, ValueError):
+        return default
+
+
+# Idle-session timeout for the console login (minutes). 0 disables it.
+CONSOLE_IDLE_TIMEOUT_MIN = _int_cfg("CONSOLE_IDLE_TIMEOUT_MIN", 60)
+
+# Day-0 escape hatch: with NO active ADMINISTRADOR in the DB, the console only
+# opens itself for initial setup when this is explicitly set (1/true/yes).
+CONSOLE_ALLOW_BOOTSTRAP = str(cfg("CONSOLE_ALLOW_BOOTSTRAP", "") or "").strip().lower() in (
+    "1", "true", "yes")

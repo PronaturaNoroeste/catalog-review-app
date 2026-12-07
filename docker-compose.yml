@@ -22,6 +22,11 @@ services:
       interval: 30s
       timeout: 10s
       retries: 3
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
 
   caddy:
     image: caddy:2
@@ -35,8 +40,14 @@ services:
       CONSOLE_DOMAIN: ${CONSOLE_DOMAIN:?set CONSOLE_DOMAIN to your console hostname}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./docs/legal:/srv/legal:ro   # privacy notice served at /privacidad
       - caddy_data:/data       # cert + ACME account (persist to avoid rate limits)
       - caddy_config:/config
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
 
 volumes:
   decisions:

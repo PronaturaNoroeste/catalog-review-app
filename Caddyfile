@@ -2,7 +2,29 @@
 # Streamlit uses websockets; Caddy proxies them transparently.
 {$CONSOLE_DOMAIN} {
 	encode zstd gzip
-	reverse_proxy console:8501
+
+	# Security headers. NOTE: no Content-Security-Policy on purpose — Streamlit
+	# relies on inline scripts/styles + websockets and a strict CSP breaks it.
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "SAMEORIGIN"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		-Server
+	}
+
+	# Public privacy notice (Play Store requires a public URL). The file lives in
+	# the repo at docs/legal/aviso_privacidad.html, mounted read-only at /srv/legal.
+	handle_path /privacidad* {
+		rewrite * /aviso_privacidad.html
+		root * /srv/legal
+		file_server
+	}
+
+	handle {
+		reverse_proxy console:8501
+	}
 
 	# Optional defense-in-depth: uncomment to gate the whole site behind HTTP Basic
 	# Auth in addition to the app's own login. Generate the hash with:

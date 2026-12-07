@@ -4,17 +4,26 @@ Console login gate (AppDashboardSpec/15 #3). Supabase Auth password grant + a
 its privileged DB connection for operations behind this gate (the decided
 "login-gated service connection").
 
-Bootstrap escape: if NO active ADMINISTRADOR exists yet, the console is open
-(initial setup) so you can create the first admin — otherwise you'd lock yourself
-out before any admin exists.
+Bootstrap escape: if NO active ADMINISTRADOR exists yet *and* the deploy sets
+CONSOLE_ALLOW_BOOTSTRAP=1, the console is open (initial setup) so you can create
+the first admin — otherwise you'd lock yourself out before any admin exists. The
+flag keeps a wiped/foreign DB from silently opening the console in prod.
+
+Hardening (2026-12-07): failed logins and recovery e-mails are rate-limited
+process-wide (console_throttle), and authed sessions expire after
+CONSOLE_IDLE_TIMEOUT_MIN minutes of inactivity.
 """
 from __future__ import annotations
+
+import time
 
 import requests
 import streamlit as st
 
 from form_builder import _q
-from console_config import SUPABASE_URL, SUPABASE_ANON_KEY
+from console_config import (SUPABASE_URL, SUPABASE_ANON_KEY,
+                            CONSOLE_IDLE_TIMEOUT_MIN, CONSOLE_ALLOW_BOOTSTRAP)
+from console_throttle import LOGIN_THROTTLE, RECOVER_THROTTLE, minutos
 
 CONSOLE_ROLES = ("ADMINISTRADOR", "ANALISTA")
 
@@ -76,18 +85,48 @@ def _admins_exist() -> bool:
         return True   # fail safe: if we can't check, require a login
 
 
+_AUTH_KEYS = ("auth_rol", "auth_nombre", "auth_uid", "auth_region",
+              "auth_region_nombre", "auth_last_seen", "rec_sent")
+
+
+def _expire_if_idle() -> bool:
+    """True if the authed session just expired for inactivity (keys cleared).
+    `require_login` runs on every script rerun (i.e. every user interaction),
+    so `auth_last_seen` tracks real activity; 0 disables the timeout."""
+    if not CONSOLE_IDLE_TIMEOUT_MIN:
+        st.session_state["auth_last_seen"] = time.time()
+        return False
+    now = time.time()
+    last = st.session_state.get("auth_last_seen")
+    if last and now - last > CONSOLE_IDLE_TIMEOUT_MIN * 60:
+        for k in _AUTH_KEYS:
+            st.session_state.pop(k, None)
+        st.session_state["auth_expired"] = True
+        return True
+    st.session_state["auth_last_seen"] = now
+    return False
+
+
 def require_login() -> tuple[str, str]:
     """Return (rol, nombre). Renders a login form and st.stop()s if not authed."""
-    if st.session_state.get("auth_rol"):
+    if st.session_state.get("auth_rol") and not _expire_if_idle():
         return st.session_state["auth_rol"], st.session_state.get("auth_nombre", "")
 
     if not _admins_exist():
+        if not CONSOLE_ALLOW_BOOTSTRAP:
+            st.error("No existe ningún administrador activo y el arranque inicial está "
+                     "deshabilitado. Si esta es una instalación nueva, define "
+                     "`CONSOLE_ALLOW_BOOTSTRAP=1` en el entorno del servidor para crear "
+                     "el primer admin, y quítalo después.")
+            st.stop()
         st.session_state["auth_rol"] = "ADMINISTRADOR"
         st.session_state["auth_nombre"] = "(configuración inicial)"
         st.warning("Sin administradores aún — consola abierta para crear el primer admin (👤 Usuarios).")
         return "ADMINISTRADOR", "(configuración inicial)"
 
     st.title("🔐 Consola de monitoreo")
+    if st.session_state.pop("auth_expired", False):
+        st.warning("Sesión expirada por inactividad. Vuelve a iniciar sesión.")
     st.caption("Inicia sesión con tu correo y contraseña.")
     with st.popover("❓ ¿Quién puede entrar?"):
         from users_admin import ROLES_MD
@@ -96,14 +135,21 @@ def require_login() -> tuple[str, str]:
     email = st.text_input("Correo", key="login_email")
     pw = st.text_input("Contraseña", key="login_pass", type="password")
     if st.button("Entrar", type="primary", disabled=not (email and pw), key="login_btn"):
+        wait = LOGIN_THROTTLE.retry_after(email)
+        if wait:
+            st.error(f"Demasiados intentos fallidos. Inténtalo de nuevo en "
+                     f"{minutos(wait)} min.")
+            st.stop()
         try:
             data = _password_grant(email.strip(), pw)
             rol, nombre, activo, region_id, region_nombre = _profile_of(data["user"]["id"])
         except RuntimeError:
+            LOGIN_THROTTLE.record(email)
             st.error("Correo o contraseña incorrectos.")
         except Exception as e:  # noqa: BLE001  (DB/network hiccup, not a credentials problem)
             st.error(f"No se pudo iniciar sesión: {e}")
         else:
+            LOGIN_THROTTLE.clear(email)
             # Credentials were valid — be specific about why access is (or isn't) granted.
             if rol is None:
                 st.error("Tu correo y contraseña son correctos, pero esta cuenta no tiene un perfil "
@@ -126,12 +172,17 @@ def require_login() -> tuple[str, str]:
         st.caption("Te enviamos un código a tu correo para restablecerla.")
         rmail = st.text_input("Correo", key="rec_email")
         if st.button("Enviar código", key="rec_send", disabled=not rmail.strip()):
-            try:
-                _recover(rmail.strip())
-                st.session_state["rec_sent"] = rmail.strip()
-                st.success("Si el correo existe, te enviamos un código. Revisa tu bandeja (y spam).")
-            except Exception as e:  # noqa: BLE001
-                st.error(str(e))
+            wait = RECOVER_THROTTLE.retry_after(rmail)
+            if wait:
+                st.error(f"Demasiados envíos. Inténtalo de nuevo en {minutos(wait)} min.")
+            else:
+                RECOVER_THROTTLE.record(rmail)   # every send counts (anti e-mail-spam)
+                try:
+                    _recover(rmail.strip())
+                    st.session_state["rec_sent"] = rmail.strip()
+                    st.success("Si el correo existe, te enviamos un código. Revisa tu bandeja (y spam).")
+                except Exception as e:  # noqa: BLE001
+                    st.error(str(e))
         if st.session_state.get("rec_sent"):
             code = st.text_input("Código del correo", key="rec_code")
             npw = st.text_input("Nueva contraseña", type="password", key="rec_npw")
@@ -150,6 +201,6 @@ def logout_button():
     # Plain button, no confirm: a stray click only costs a re-login, and the
     # popover confirm rendered unreadably on the Tide sidebar.
     if st.sidebar.button("🚪 Salir", key="console_logout", width="stretch"):
-        for k in ("auth_rol", "auth_nombre", "auth_uid", "auth_region", "auth_region_nombre"):
+        for k in _AUTH_KEYS:   # includes rec_sent + auth_last_seen
             st.session_state.pop(k, None)
         st.rerun()
