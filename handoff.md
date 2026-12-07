@@ -17,6 +17,14 @@ sideload+EAS-Update recommended; ⚠️ audit found `expo-location`/location per
 **no GPS capture code exists** (the Phase-3 "GPS/map" smoke item is aspirational — reconcile).
 Ops doc: `docs/RUNBOOK.md`.
 
+**Integration tests now run for real** (`scripts/integration_db.sh`: ephemeral local Postgres, no
+Docker — all 8 db files pass, 29 suite-wide; CI runs them on a `postgres:17` service every push).
+⚠️ Two findings for the owner: (1) **`PronaturaNoroeste/supabase-backend` is not on GitHub** (or
+not visible to this account) despite "The three repos" below — the migration chain has no reachable
+source, so the integration schema is *derived* (`tests/integration/10_schema.sql`); push the real
+repo and point `MIGRATIONS_DIR` at it. (2) The restore runbook has the same gap — a schema source
+must exist somewhere durable.
+
 ## Status at a glance
 | Phase | State |
 |---|---|
