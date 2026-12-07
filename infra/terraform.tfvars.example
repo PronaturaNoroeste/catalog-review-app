@@ -1,0 +1,12 @@
+# Copy to terraform.tfvars (gitignored) and fill. See variables.tf for the
+# full story on each.
+
+ssh_public_key = "ssh-ed25519 AAAA... consola-deploy"
+console_domain = "consola.example.org"
+zone_name      = "example.org"
+create_zone    = true # false if the zone already exists in this AWS account
+alert_email    = "alguien@example.org"
+
+# bundle_id          = "small_3_0"      # $12/mo 2 GB (default). micro_3_0 = $7/mo 1 GB.
+# ssh_allowed_cidrs  = ["0.0.0.0/0"]    # narrow this if admin IPs are stable
+# monthly_budget_usd = 15

@@ -1,0 +1,7 @@
+# State + variable values may hold secrets (the backup IAM key lives in state).
+*.tfstate
+*.tfstate.*
+*.tfvars
+!terraform.tfvars.example
+.terraform/
+crash.log

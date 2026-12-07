@@ -1,5 +1,10 @@
 # Deploying the console (Docker on a VPS)
 
+> **AWS (Lightsail + Route 53) is now the first-class target** — the server, DNS, S3 backups,
+> alarms and budget are all Terraform in [`infra/`](infra/README.md) (cloud-init installs Docker
+> and the backup cron; `scripts/deploy.sh` is what CI runs over SSH). Day-2 operations live in
+> [`docs/RUNBOOK.md`](docs/RUNBOOK.md). The manual steps below still apply to any plain VPS.
+
 The admin console is a Streamlit app. It talks to the **prod** Supabase DB directly
 (psycopg2) for the catalog/form/lista tooling and uses the Supabase Auth admin API to
 create users. It is fronted by Caddy for automatic HTTPS.
