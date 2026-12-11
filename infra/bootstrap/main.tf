@@ -1,6 +1,11 @@
-# Bootstrap: the dedicated deploy IAM user for the console infra.
-# Run ONCE with the account-owner's credentials (e.g. amdchallenge-dev), then use
-# the key it outputs as the `pronatura` AWS profile for everything in ../.
+# Bootstrap: the general Pronatura IAM user (owner's decision 2026-12-09: one
+# user for all Pronatura work in this personal account, not per-project). The
+# console-deploy policy below is its first attachment; attach more policies to
+# the same user as other Pronatura projects land. Billing note: IAM users share
+# the account's single bill — per-project visibility comes from the
+# project=pronatura cost-allocation tag, not from the user.
+# Run ONCE with privileged credentials, then use the key it outputs as the
+# `pronatura` AWS profile for everything in ../.
 #
 #   terraform init && terraform apply
 #   terraform output -raw access_key_id
@@ -36,8 +41,8 @@ locals {
 }
 
 resource "aws_iam_user" "deploy" {
-  name = "pno-console-deploy"
-  tags = { project = "pronatura-console" }
+  name = "pronatura"
+  tags = { project = "pronatura" }
 }
 
 resource "aws_iam_policy" "deploy" {

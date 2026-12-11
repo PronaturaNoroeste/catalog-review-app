@@ -13,6 +13,15 @@ apt-get install -y --no-install-recommends \
 
 systemctl enable --now docker fail2ban
 
+# --- 2 GB swap: safety net for pandas/pyarrow export spikes ------------------
+# (slow swap beats the OOM-killer restarting the console mid-export)
+if ! swapon --show | grep -q /swapfile; then
+  fallocate -l 2G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile
+  echo '/swapfile none swap sw 0 0' >> /etc/fstab
+  sysctl -w vm.swappiness=10
+  echo 'vm.swappiness=10' > /etc/sysctl.d/90-swappiness.conf
+fi
+
 # --- automatic security updates -------------------------------------------
 cat > /etc/apt/apt.conf.d/20auto-upgrades <<'EOF'
 APT::Periodic::Update-Package-Lists "1";
